@@ -2,9 +2,11 @@ import { useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  FolderKanban,
   ListChecks,
   ListTodo,
   SlidersHorizontal,
+  Users,
   X,
 } from "lucide-react";
 import { useTodos } from "../context/TodosContext";
@@ -17,11 +19,29 @@ interface SidebarProps {
 }
 
 export function Sidebar({ open, onClose }: SidebarProps) {
-  const { status, setStatus, sortBy, order, setSort, stats, error } = useTodos();
+  const {
+    status,
+    setStatus,
+    sortBy,
+    order,
+    setSort,
+    project,
+    setProjectFilter,
+    team,
+    setTeamFilter,
+    resetFilters,
+    filters,
+    stats,
+    error,
+  } = useTodos();
+
   const [statusExpanded, setStatusExpanded] = useState(true);
   const [sortExpanded, setSortExpanded] = useState(false);
+  const [projectsExpanded, setProjectsExpanded] = useState(true);
+  const [teamsExpanded, setTeamsExpanded] = useState(true);
 
   const progressPct = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
+  const isHome = status === "all" && !project && !team;
 
   return (
     <>
@@ -72,10 +92,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         {/* Main nav */}
         <div className="px-3">
           <button
-            onClick={() => setStatus("all")}
+            onClick={resetFilters}
             className={cx(
               "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-              status === "all"
+              isHome
                 ? "bg-[var(--color-accent-soft)] text-[var(--color-text-primary)]"
                 : "text-[var(--color-text-secondary)] hover:bg-[var(--color-hover)]"
             )}
@@ -112,6 +132,76 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 </button>
               );
             })}
+          </SidebarGroup>
+
+          {/* Group: Projects — built dynamically from real data, not hardcoded */}
+          <SidebarGroup
+            label="Projects"
+            expanded={projectsExpanded}
+            onToggle={() => setProjectsExpanded((v) => !v)}
+            icon={<FolderKanban className="h-3.5 w-3.5" />}
+          >
+            {filters.projects.length === 0 ? (
+              <p className="px-3 py-1 text-xs text-[var(--color-text-tertiary)]">
+                No projects yet — add one when creating a task.
+              </p>
+            ) : (
+              filters.projects.map((opt) => {
+                const active = project === opt.name;
+                return (
+                  <button
+                    key={opt.name}
+                    onClick={() => setProjectFilter(opt.name)}
+                    className={cx(
+                      "flex w-full items-center justify-between rounded-md px-3 py-1.5 text-sm transition-colors",
+                      active
+                        ? "bg-[var(--color-hover)] text-[var(--color-text-primary)]"
+                        : "text-[var(--color-text-secondary)] hover:bg-[var(--color-hover)]"
+                    )}
+                  >
+                    <span className="truncate">{opt.name}</span>
+                    <span className="ml-2 shrink-0 text-xs tabular-nums text-[var(--color-text-tertiary)]">
+                      {opt.count}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </SidebarGroup>
+
+          {/* Group: Teams — also built dynamically from real data */}
+          <SidebarGroup
+            label="Teams"
+            expanded={teamsExpanded}
+            onToggle={() => setTeamsExpanded((v) => !v)}
+            icon={<Users className="h-3.5 w-3.5" />}
+          >
+            {filters.teams.length === 0 ? (
+              <p className="px-3 py-1 text-xs text-[var(--color-text-tertiary)]">
+                No teams yet — add one when creating a task.
+              </p>
+            ) : (
+              filters.teams.map((opt) => {
+                const active = team === opt.name;
+                return (
+                  <button
+                    key={opt.name}
+                    onClick={() => setTeamFilter(opt.name)}
+                    className={cx(
+                      "flex w-full items-center justify-between rounded-md px-3 py-1.5 text-sm transition-colors",
+                      active
+                        ? "bg-[var(--color-hover)] text-[var(--color-text-primary)]"
+                        : "text-[var(--color-text-secondary)] hover:bg-[var(--color-hover)]"
+                    )}
+                  >
+                    <span className="truncate">{opt.name}</span>
+                    <span className="ml-2 shrink-0 text-xs tabular-nums text-[var(--color-text-tertiary)]">
+                      {opt.count}
+                    </span>
+                  </button>
+                );
+              })
+            )}
           </SidebarGroup>
 
           {/* Group: Sort */}

@@ -2,12 +2,23 @@ const ApiError = require("../utils/ApiError");
 
 const TITLE_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 1000;
+const LABEL_MAX_LENGTH = 60; // for project / team
+
+function validateLabel(value, fieldName, errors) {
+  if (value === undefined || value === null) return;
+  if (typeof value !== "string") {
+    errors.push(`${fieldName} must be a string.`);
+  } else if (value.trim().length > LABEL_MAX_LENGTH) {
+    errors.push(`${fieldName} must not exceed ${LABEL_MAX_LENGTH} characters.`);
+  }
+}
 
 /**
- * Validates data when creating a new todo. Catches invalid cases such as:
- * - missing title / title not a string / title is all whitespace
- * - title / description exceeding the allowed length
- * - body is not an object (e.g. an array, null, string, etc. is sent)
+ * Validate the request body when creating a new todo. Catches invalid
+ * data such as:
+ * - missing title / title not a string / title is only whitespace
+ * - title / description / project / team exceeding the allowed length
+ * - body not an object (e.g. an array, null, a string...)
  */
 function validateCreate(req, res, next) {
   const errors = [];
@@ -17,21 +28,24 @@ function validateCreate(req, res, next) {
     return next(ApiError.badRequest("Invalid request data."));
   }
 
-  const { title, description } = body;
+  const { title, description, project, team } = body;
 
   if (title === undefined || title === null || typeof title !== "string" || title.trim().length === 0) {
     errors.push("Title is required and cannot be empty.");
   } else if (title.trim().length > TITLE_MAX_LENGTH) {
-    errors.push(`Title cannot exceed ${TITLE_MAX_LENGTH} characters.`);
+    errors.push(`Title must not exceed ${TITLE_MAX_LENGTH} characters.`);
   }
 
   if (description !== undefined && description !== null) {
     if (typeof description !== "string") {
       errors.push("Description must be a string.");
     } else if (description.length > DESCRIPTION_MAX_LENGTH) {
-      errors.push(`Description cannot exceed ${DESCRIPTION_MAX_LENGTH} characters.`);
+      errors.push(`Description must not exceed ${DESCRIPTION_MAX_LENGTH} characters.`);
     }
   }
+
+  validateLabel(project, "Project", errors);
+  validateLabel(team, "Team", errors);
 
   if (errors.length > 0) {
     return next(ApiError.badRequest("Invalid data.", errors));
@@ -41,8 +55,9 @@ function validateCreate(req, res, next) {
 }
 
 /**
- * Validates a todo update: allows sending only one of the two fields,
- * but whichever is sent must still be valid. An entirely empty body is not allowed.
+ * Validate the request body when updating a todo: allows sending only a
+ * subset of fields, but whatever is sent must be valid. An entirely
+ * empty body is not allowed.
  */
 function validateUpdate(req, res, next) {
   const errors = [];
@@ -52,17 +67,17 @@ function validateUpdate(req, res, next) {
     return next(ApiError.badRequest("Invalid request data."));
   }
 
-  const { title, description } = body;
+  const { title, description, project, team } = body;
 
-  if (title === undefined && description === undefined) {
-    errors.push("At least one of title or description must be provided.");
+  if (title === undefined && description === undefined && project === undefined && team === undefined) {
+    errors.push("At least one field must be provided to update (title, description, project, or team).");
   }
 
   if (title !== undefined) {
     if (typeof title !== "string" || title.trim().length === 0) {
       errors.push("Title cannot be empty.");
     } else if (title.trim().length > TITLE_MAX_LENGTH) {
-      errors.push(`Title cannot exceed ${TITLE_MAX_LENGTH} characters.`);
+      errors.push(`Title must not exceed ${TITLE_MAX_LENGTH} characters.`);
     }
   }
 
@@ -70,9 +85,12 @@ function validateUpdate(req, res, next) {
     if (typeof description !== "string") {
       errors.push("Description must be a string.");
     } else if (description.length > DESCRIPTION_MAX_LENGTH) {
-      errors.push(`Description cannot exceed ${DESCRIPTION_MAX_LENGTH} characters.`);
+      errors.push(`Description must not exceed ${DESCRIPTION_MAX_LENGTH} characters.`);
     }
   }
+
+  validateLabel(project, "Project", errors);
+  validateLabel(team, "Team", errors);
 
   if (errors.length > 0) {
     return next(ApiError.badRequest("Invalid data.", errors));
@@ -81,4 +99,10 @@ function validateUpdate(req, res, next) {
   next();
 }
 
-module.exports = { validateCreate, validateUpdate, TITLE_MAX_LENGTH, DESCRIPTION_MAX_LENGTH };
+module.exports = {
+  validateCreate,
+  validateUpdate,
+  TITLE_MAX_LENGTH,
+  DESCRIPTION_MAX_LENGTH,
+  LABEL_MAX_LENGTH,
+};

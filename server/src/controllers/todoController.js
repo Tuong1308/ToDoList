@@ -19,7 +19,7 @@ function parsePagination(query) {
 
 // GET /api/todos
 const getTodos = asyncHandler(async (req, res) => {
-  const { search = "", status = "all", sortBy = "createdAt", order = "desc" } = req.query;
+  const { search = "", status = "all", project = "", team = "", sortBy = "createdAt", order = "desc" } = req.query;
 
   if (!todoModel.VALID_STATUS.includes(status)) {
     throw ApiError.badRequest(
@@ -36,7 +36,7 @@ const getTodos = asyncHandler(async (req, res) => {
   }
 
   const { page, limit } = parsePagination(req.query);
-  const result = todoModel.list({ search, status, sortBy, order, page, limit });
+  const result = todoModel.list({ search, status, project, team, sortBy, order, page, limit });
 
   res.json({ success: true, data: result.data, meta: result.meta });
 });
@@ -44,6 +44,11 @@ const getTodos = asyncHandler(async (req, res) => {
 // GET /api/todos/stats  (total / active / completed counts — used by the sidebar)
 const getStats = asyncHandler(async (req, res) => {
   res.json({ success: true, data: todoModel.stats() });
+});
+
+// GET /api/todos/filters  (distinct Projects / Teams in use — used by the sidebar)
+const getFilters = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: todoModel.distinctFilters() });
 });
 
 // GET /api/todos/:id
@@ -55,15 +60,15 @@ const getTodoById = asyncHandler(async (req, res) => {
 
 // POST /api/todos
 const createTodo = asyncHandler(async (req, res) => {
-  const { title, description } = req.body;
-  const todo = todoModel.create({ title, description });
+  const { title, description, project, team } = req.body;
+  const todo = todoModel.create({ title, description, project, team });
   res.status(201).json({ success: true, data: todo });
 });
 
 // PUT /api/todos/:id
 const updateTodo = asyncHandler(async (req, res) => {
-  const { title, description } = req.body;
-  const todo = todoModel.update(req.params.id, { title, description });
+  const { title, description, project, team } = req.body;
+  const todo = todoModel.update(req.params.id, { title, description, project, team });
   if (!todo) throw ApiError.notFound("Task not found.");
   res.json({ success: true, data: todo });
 });
@@ -85,6 +90,7 @@ const deleteTodo = asyncHandler(async (req, res) => {
 module.exports = {
   getTodos,
   getStats,
+  getFilters,
   getTodoById,
   createTodo,
   updateTodo,

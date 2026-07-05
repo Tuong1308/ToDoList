@@ -12,7 +12,7 @@ import { ErrorBanner } from "./components/ErrorBanner";
 import type { Todo } from "./types/todo";
 
 function AppContent() {
-  const { todos, meta, loading, status, searchInput, setPage } = useTodos();
+  const { todos, meta, loading, status, project, team, searchInput, setPage } = useTodos();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
@@ -42,7 +42,7 @@ function AppContent() {
 
   const activeTodos = useMemo(() => todos.filter((t) => !t.completed), [todos]);
   const completedTodos = useMemo(() => todos.filter((t) => t.completed), [todos]);
-  const isFiltered = status !== "all" || searchInput.trim().length > 0;
+  const isFiltered = status !== "all" || Boolean(project) || Boolean(team) || searchInput.trim().length > 0;
 
   return (
     <div className="flex h-screen overflow-hidden bg-[var(--color-bg)]">

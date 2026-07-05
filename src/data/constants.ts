@@ -14,5 +14,5 @@ export const SORT_OPTIONS: { value: SortField; order: SortOrder; label: string }
 
 export const DEFAULT_PAGE_SIZE = 8;
 
-// Debounce for the search input, to avoid calling the API on every keystroke.
+// Debounce for the search input, to avoid firing an API call on every keystroke.
 export const SEARCH_DEBOUNCE_MS = 350;

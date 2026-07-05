@@ -3,15 +3,16 @@ import type {
   CreateTodoInput,
   PaginationMeta,
   Todo,
+  TodoFilters,
   TodoQuery,
   TodoStats,
   UpdateTodoInput,
 } from "../types/todo";
 
-// Can be overridden via .env (VITE_API_BASE_URL) when the frontend and
-// backend aren't on the same domain at deploy time. When empty, requests
-// use a relative path ("/api/..."), which works with Vite's dev proxy or
-// when Express serves the frontend build directly.
+// Can be overridden via .env (VITE_API_BASE_URL) when frontend and backend
+// are deployed on different domains. When empty, requests use a relative
+// path ("/api/..."), which works with Vite's dev proxy or when Express
+// serves the frontend build directly.
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
 export class ApiClientError extends Error {
@@ -33,7 +34,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       ...options,
     });
   } catch {
-    // Network error (offline, server not running, ...) — no response to read.
+    // Network error (offline, server not running...) — no response to read.
     throw new ApiClientError(
       "Unable to connect to the server. Please check your connection or try again later.",
       0
@@ -46,7 +47,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   if (!res.ok) {
     const errBody = body as ApiErrorResponse | null;
     throw new ApiClientError(
-      errBody?.message || "Something went wrong, please try again.",
+      errBody?.message || "Something went wrong. Please try again.",
       res.status,
       errBody?.errors
     );
@@ -59,6 +60,8 @@ function buildQueryString(query: Partial<TodoQuery>): string {
   const params = new URLSearchParams();
   if (query.search) params.set("search", query.search);
   if (query.status && query.status !== "all") params.set("status", query.status);
+  if (query.project) params.set("project", query.project);
+  if (query.team) params.set("team", query.team);
   if (query.sortBy) params.set("sortBy", query.sortBy);
   if (query.order) params.set("order", query.order);
   if (query.page) params.set("page", String(query.page));
@@ -76,6 +79,11 @@ export async function fetchTodos(
 
 export async function fetchStats(): Promise<TodoStats> {
   const res = await request<{ success: true; data: TodoStats }>("/api/todos/stats");
+  return res.data;
+}
+
+export async function fetchFilters(): Promise<TodoFilters> {
+  const res = await request<{ success: true; data: TodoFilters }>("/api/todos/filters");
   return res.data;
 }
 

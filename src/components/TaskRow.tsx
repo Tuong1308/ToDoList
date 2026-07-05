@@ -25,7 +25,7 @@ export function TaskRow({ todo, onEdit, onDeleteRequest }: TaskRowProps) {
       <button
         onClick={handleToggle}
         disabled={toggling}
-        aria-label={todo.completed ? "Mark as not completed" : "Mark as completed"}
+        aria-label={todo.completed ? "Mark as not done" : "Mark as done"}
         className={cx(
           "mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border transition-colors",
           todo.completed
@@ -55,6 +55,20 @@ export function TaskRow({ todo, onEdit, onDeleteRequest }: TaskRowProps) {
           <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
             {truncate(todo.description, 120)}
           </p>
+        )}
+        {(todo.project || todo.team) && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {todo.project && (
+              <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] font-medium text-indigo-300">
+                {todo.project}
+              </span>
+            )}
+            {todo.team && (
+              <span className="rounded-full bg-teal-500/15 px-2 py-0.5 text-[11px] font-medium text-teal-300">
+                {todo.team}
+              </span>
+            )}
+          </div>
         )}
       </div>
 
