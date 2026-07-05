@@ -1,0 +1,93 @@
+const todoModel = require("../models/todoModel");
+const ApiError = require("../utils/ApiError");
+const asyncHandler = require("../utils/asyncHandler");
+
+const DEFAULT_PAGE = 1;
+const DEFAULT_LIMIT = 10;
+const MAX_LIMIT = 100;
+
+function parsePagination(query) {
+  let page = parseInt(query.page, 10);
+  let limit = parseInt(query.limit, 10);
+
+  if (!Number.isInteger(page) || page < 1) page = DEFAULT_PAGE;
+  if (!Number.isInteger(limit) || limit < 1) limit = DEFAULT_LIMIT;
+  if (limit > MAX_LIMIT) limit = MAX_LIMIT;
+
+  return { page, limit };
+}
+
+// GET /api/todos
+const getTodos = asyncHandler(async (req, res) => {
+  const { search = "", status = "all", sortBy = "createdAt", order = "desc" } = req.query;
+
+  if (!todoModel.VALID_STATUS.includes(status)) {
+    throw ApiError.badRequest(
+      `Invalid status. Allowed values: ${todoModel.VALID_STATUS.join(", ")}.`
+    );
+  }
+  if (!todoModel.VALID_SORT_FIELDS.includes(sortBy)) {
+    throw ApiError.badRequest(
+      `Invalid sortBy. Allowed values: ${todoModel.VALID_SORT_FIELDS.join(", ")}.`
+    );
+  }
+  if (!["asc", "desc"].includes(order)) {
+    throw ApiError.badRequest("Invalid order. Allowed values: asc, desc.");
+  }
+
+  const { page, limit } = parsePagination(req.query);
+  const result = todoModel.list({ search, status, sortBy, order, page, limit });
+
+  res.json({ success: true, data: result.data, meta: result.meta });
+});
+
+// GET /api/todos/stats  (total / active / completed counts — used by the sidebar)
+const getStats = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: todoModel.stats() });
+});
+
+// GET /api/todos/:id
+const getTodoById = asyncHandler(async (req, res) => {
+  const todo = todoModel.findById(req.params.id);
+  if (!todo) throw ApiError.notFound("Task not found.");
+  res.json({ success: true, data: todo });
+});
+
+// POST /api/todos
+const createTodo = asyncHandler(async (req, res) => {
+  const { title, description } = req.body;
+  const todo = todoModel.create({ title, description });
+  res.status(201).json({ success: true, data: todo });
+});
+
+// PUT /api/todos/:id
+const updateTodo = asyncHandler(async (req, res) => {
+  const { title, description } = req.body;
+  const todo = todoModel.update(req.params.id, { title, description });
+  if (!todo) throw ApiError.notFound("Task not found.");
+  res.json({ success: true, data: todo });
+});
+
+// PATCH /api/todos/:id/toggle
+const toggleTodo = asyncHandler(async (req, res) => {
+  const todo = todoModel.toggleComplete(req.params.id);
+  if (!todo) throw ApiError.notFound("Task not found.");
+  res.json({ success: true, data: todo });
+});
+
+// DELETE /api/todos/:id
+const deleteTodo = asyncHandler(async (req, res) => {
+  const deleted = todoModel.remove(req.params.id);
+  if (!deleted) throw ApiError.notFound("Task not found.");
+  res.status(200).json({ success: true, data: { id: req.params.id } });
+});
+
+module.exports = {
+  getTodos,
+  getStats,
+  getTodoById,
+  createTodo,
+  updateTodo,
+  toggleTodo,
+  deleteTodo,
+};
