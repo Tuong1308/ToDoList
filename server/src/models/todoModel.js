@@ -1,172 +1,155 @@
-const { randomUUID } = require("crypto");
-const { readData, writeData } = require("../db");
+const mongoose = require("mongoose");
+const Todo = require("./Todo");
 
-const VALID_SORT_FIELDS = ["createdAt", "updatedAt", "title"];
+const VALID_SORT_FIELDS = ["createdAt", "updatedAt", "title", "deadline", "startDate"];
 const VALID_STATUS = ["all", "active", "completed"];
 
+// Escape regex special characters so user-provided search/filter text can
+// never be interpreted as part of the regex pattern (e.g. "a.*b").
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /**
- * Normalize a todo record before returning it (keeps a stable shape).
- * project/team are free-form user labels and may be empty.
+ * Normalize a Mongoose document into the stable shape the rest of the
+ * app expects (in particular `id` instead of Mongo's `_id`).
  */
-function serialize(todo) {
+function serialize(doc) {
   return {
-    id: todo.id,
-    title: todo.title,
-    description: todo.description || "",
-    project: todo.project || "",
-    team: todo.team || "",
-    completed: Boolean(todo.completed),
-    createdAt: todo.createdAt,
-    updatedAt: todo.updatedAt,
+    id: doc._id.toString(),
+    title: doc.title,
+    description: doc.description || "",
+    project: doc.project || "",
+    team: doc.team || "",
+    startDate: doc.startDate || "",
+    deadline: doc.deadline || "",
+    completed: Boolean(doc.completed),
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
   };
 }
 
-function getAll() {
-  const { todos } = readData();
-  return todos;
-}
-
-function saveAll(todos) {
-  writeData({ todos });
-}
-
 /**
- * List todos with support for search, status/project/team filtering,
- * sorting and pagination.
+ * List todos with support for search, status/project/team/dueDate
+ * filtering, sorting and pagination.
  * @param {Object} options
  * @param {string} options.search - keyword to match against title/description
  * @param {string} options.status - 'all' | 'active' | 'completed'
  * @param {string} options.project - filter by exact project name (empty = no filter)
  * @param {string} options.team - filter by exact team name (empty = no filter)
- * @param {string} options.sortBy - 'createdAt' | 'updatedAt' | 'title'
+ * @param {string} options.dueDate - filter by exact deadline "YYYY-MM-DD" (empty = no filter)
+ * @param {string} options.sortBy - 'createdAt' | 'updatedAt' | 'title' | 'deadline' | 'startDate'
  * @param {string} options.order - 'asc' | 'desc'
  * @param {number} options.page - current page (starts at 1)
  * @param {number} options.limit - items per page
  */
-function list({
+async function list({
   search = "",
   status = "all",
   project = "",
   team = "",
+  dueDate = "",
   sortBy = "createdAt",
   order = "desc",
   page = 1,
   limit = 10,
 }) {
-  let todos = getAll().map(serialize);
+  const filter = {};
 
   if (search && search.trim()) {
-    const keyword = search.trim().toLowerCase();
-    todos = todos.filter(
-      (t) => t.title.toLowerCase().includes(keyword) || t.description.toLowerCase().includes(keyword)
-    );
+    const regex = new RegExp(escapeRegExp(search.trim()), "i");
+    filter.$or = [{ title: regex }, { description: regex }];
   }
 
   if (status === "active") {
-    todos = todos.filter((t) => !t.completed);
+    filter.completed = false;
   } else if (status === "completed") {
-    todos = todos.filter((t) => t.completed);
+    filter.completed = true;
   }
 
   if (project && project.trim()) {
-    todos = todos.filter((t) => t.project.toLowerCase() === project.trim().toLowerCase());
+    filter.project = new RegExp(`^${escapeRegExp(project.trim())}$`, "i");
   }
 
   if (team && team.trim()) {
-    todos = todos.filter((t) => t.team.toLowerCase() === team.trim().toLowerCase());
+    filter.team = new RegExp(`^${escapeRegExp(team.trim())}$`, "i");
+  }
+
+  if (dueDate && dueDate.trim()) {
+    filter.deadline = dueDate.trim();
   }
 
   const field = VALID_SORT_FIELDS.includes(sortBy) ? sortBy : "createdAt";
   const direction = order === "asc" ? 1 : -1;
-  todos.sort((a, b) => {
-    if (field === "title") {
-      return a.title.localeCompare(b.title) * direction;
-    }
-    return (new Date(a[field]).getTime() - new Date(b[field]).getTime()) * direction;
-  });
 
-  const total = todos.length;
+  const total = await Todo.countDocuments(filter);
   const totalPages = Math.max(Math.ceil(total / limit), 1);
   const safePage = Math.min(Math.max(page, 1), totalPages);
-  const start = (safePage - 1) * limit;
-  const paginated = todos.slice(start, start + limit);
+  const skip = (safePage - 1) * limit;
+
+  const docs = await Todo.find(filter)
+    .collation({ locale: "en", strength: 2 }) // case-insensitive, natural ordering for title sort
+    .sort({ [field]: direction })
+    .skip(skip)
+    .limit(limit);
 
   return {
-    data: paginated,
+    data: docs.map(serialize),
     meta: { total, page: safePage, limit, totalPages },
   };
 }
 
-function findById(id) {
-  const todo = getAll().find((t) => t.id === id);
-  return todo ? serialize(todo) : null;
+async function findById(id) {
+  if (!mongoose.Types.ObjectId.isValid(id)) return null;
+  const doc = await Todo.findById(id);
+  return doc ? serialize(doc) : null;
 }
 
-function create({ title, description, project, team }) {
-  const todos = getAll();
-  const now = new Date().toISOString();
-  const todo = {
-    id: randomUUID(),
+async function create({ title, description, project, team, startDate, deadline }) {
+  const doc = await Todo.create({
     title: title.trim(),
     description: (description || "").trim(),
     project: (project || "").trim(),
     team: (team || "").trim(),
-    completed: false,
-    createdAt: now,
-    updatedAt: now,
-  };
-  todos.push(todo);
-  saveAll(todos);
-  return serialize(todo);
+    startDate,
+    deadline,
+  });
+  return serialize(doc);
 }
 
-function update(id, { title, description, project, team }) {
-  const todos = getAll();
-  const index = todos.findIndex((t) => t.id === id);
-  if (index === -1) return null;
+async function update(id, { title, description, project, team, startDate, deadline }) {
+  if (!mongoose.Types.ObjectId.isValid(id)) return null;
 
-  const existing = todos[index];
-  const updated = {
-    ...existing,
-    title: title !== undefined ? title.trim() : existing.title,
-    description: description !== undefined ? description.trim() : existing.description,
-    project: project !== undefined ? project.trim() : existing.project,
-    team: team !== undefined ? team.trim() : existing.team,
-    updatedAt: new Date().toISOString(),
-  };
-  todos[index] = updated;
-  saveAll(todos);
-  return serialize(updated);
+  const updates = {};
+  if (title !== undefined) updates.title = title.trim();
+  if (description !== undefined) updates.description = description.trim();
+  if (project !== undefined) updates.project = project.trim();
+  if (team !== undefined) updates.team = team.trim();
+  if (startDate !== undefined) updates.startDate = startDate;
+  if (deadline !== undefined) updates.deadline = deadline;
+
+  const doc = await Todo.findByIdAndUpdate(id, updates, { new: true, runValidators: true });
+  return doc ? serialize(doc) : null;
 }
 
-function toggleComplete(id) {
-  const todos = getAll();
-  const index = todos.findIndex((t) => t.id === id);
-  if (index === -1) return null;
-
-  todos[index] = {
-    ...todos[index],
-    completed: !todos[index].completed,
-    updatedAt: new Date().toISOString(),
-  };
-  saveAll(todos);
-  return serialize(todos[index]);
+async function toggleComplete(id) {
+  if (!mongoose.Types.ObjectId.isValid(id)) return null;
+  const doc = await Todo.findById(id);
+  if (!doc) return null;
+  doc.completed = !doc.completed;
+  await doc.save();
+  return serialize(doc);
 }
 
-function remove(id) {
-  const todos = getAll();
-  const index = todos.findIndex((t) => t.id === id);
-  if (index === -1) return false;
-
-  todos.splice(index, 1);
-  saveAll(todos);
-  return true;
+async function remove(id) {
+  if (!mongoose.Types.ObjectId.isValid(id)) return false;
+  const result = await Todo.findByIdAndDelete(id);
+  return Boolean(result);
 }
 
-function stats() {
-  const todos = getAll();
-  const total = todos.length;
-  const completed = todos.filter((t) => t.completed).length;
+async function stats() {
+  const total = await Todo.countDocuments({});
+  const completed = await Todo.countDocuments({ completed: true });
   return { total, completed, active: total - completed };
 }
 
@@ -176,22 +159,39 @@ function stats() {
  * from real data. Sorted by count descending, then by name; only
  * non-empty values are counted.
  */
-function distinctFilters() {
-  const todos = getAll().map(serialize);
-
-  function tally(field) {
-    const counts = new Map();
-    for (const t of todos) {
-      const value = t[field];
-      if (!value) continue;
-      counts.set(value, (counts.get(value) || 0) + 1);
-    }
-    return Array.from(counts.entries())
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+async function distinctFilters() {
+  async function tally(field) {
+    const results = await Todo.aggregate([
+      { $match: { [field]: { $nin: ["", null] } } },
+      { $group: { _id: `$${field}`, count: { $sum: 1 } } },
+      { $sort: { count: -1, _id: 1 } },
+    ]);
+    return results.map((r) => ({ name: r._id, count: r.count }));
   }
 
-  return { projects: tally("project"), teams: tally("team") };
+  const [projects, teams] = await Promise.all([tally("project"), tally("team")]);
+  return { projects, teams };
+}
+
+/**
+ * Return a { "YYYY-MM-DD": [{ id, title, completed }] } map of the tasks
+ * due on each day of the given month — used to render task titles
+ * directly inside each day cell on the calendar view (Google
+ * Calendar-style), without shipping full task records to the client.
+ * @param {string} month - "YYYY-MM"
+ */
+async function calendarSummary(month) {
+  const docs = await Todo.find(
+    { deadline: { $regex: `^${escapeRegExp(month)}` } },
+    { title: 1, completed: 1, deadline: 1 }
+  );
+
+  const byDay = {};
+  for (const doc of docs) {
+    if (!byDay[doc.deadline]) byDay[doc.deadline] = [];
+    byDay[doc.deadline].push({ id: doc._id.toString(), title: doc.title, completed: doc.completed });
+  }
+  return byDay;
 }
 
 module.exports = {
@@ -203,6 +203,7 @@ module.exports = {
   remove,
   stats,
   distinctFilters,
+  calendarSummary,
   VALID_SORT_FIELDS,
   VALID_STATUS,
 };

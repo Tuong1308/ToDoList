@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { TodosProvider, useTodos } from "./context/TodosContext";
-import { Sidebar } from "./components/Sidebar";
+import { Sidebar, type SidebarView } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { TaskGroup } from "./components/TaskGroup";
 import { TaskListSkeleton } from "./components/TaskListSkeleton";
@@ -9,11 +9,13 @@ import { Pagination } from "./components/Pagination";
 import { TaskModal } from "./components/TaskModal";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ErrorBanner } from "./components/ErrorBanner";
+import { CalendarView } from "./components/CalendarView";
 import type { Todo } from "./types/todo";
 
 function AppContent() {
   const { todos, meta, loading, status, project, team, searchInput, setPage } = useTodos();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [view, setView] = useState<SidebarView>("tasks");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Todo | null>(null);
@@ -46,14 +48,16 @@ function AppContent() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[var(--color-bg)]">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} view={view} onViewChange={setView} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onOpenSidebar={() => setSidebarOpen(true)} onAddClick={openCreateModal} />
         <ErrorBanner />
 
         <main className="flex-1 overflow-y-auto py-2">
-          {loading ? (
+          {view === "calendar" ? (
+            <CalendarView onEdit={openEditModal} onDeleteRequest={setDeleteTarget} />
+          ) : loading ? (
             <TaskListSkeleton />
           ) : todos.length === 0 ? (
             <EmptyState isFiltered={isFiltered} onAddClick={openCreateModal} />
@@ -81,7 +85,7 @@ function AppContent() {
           )}
         </main>
 
-        <Pagination meta={meta} onPageChange={setPage} />
+        {view === "tasks" && <Pagination meta={meta} onPageChange={setPage} />}
       </div>
 
       <TaskModal open={modalOpen} todo={editingTodo} onClose={() => setModalOpen(false)} />

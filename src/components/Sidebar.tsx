@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  Box,
+  Calendar,
   ChevronDown,
   ChevronRight,
   FolderKanban,
@@ -12,13 +14,18 @@ import {
 import { useTodos } from "../context/TodosContext";
 import { STATUS_OPTIONS, SORT_OPTIONS } from "../data/constants";
 import { cx } from "../lib/utils";
+import type { FilterOption } from "../types/todo";
+
+export type SidebarView = "tasks" | "calendar";
 
 interface SidebarProps {
   open: boolean;
   onClose: () => void;
+  view: SidebarView;
+  onViewChange: (view: SidebarView) => void;
 }
 
-export function Sidebar({ open, onClose }: SidebarProps) {
+export function Sidebar({ open, onClose, view, onViewChange }: SidebarProps) {
   const {
     status,
     setStatus,
@@ -39,6 +46,38 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const [sortExpanded, setSortExpanded] = useState(false);
   const [projectsExpanded, setProjectsExpanded] = useState(true);
   const [teamsExpanded, setTeamsExpanded] = useState(true);
+
+  // Which individual project/team rows are expanded (accordion-style, shows a
+  // nested "Tasks" item — this is what actually applies the filter).
+  const [openProjectItems, setOpenProjectItems] = useState<Set<string>>(new Set());
+  const [openTeamItems, setOpenTeamItems] = useState<Set<string>>(new Set());
+
+  // Auto-expand whichever project/team is currently selected, so its "Tasks"
+  // sub-item is visible without the user having to find and open it manually.
+  useEffect(() => {
+    if (project) setOpenProjectItems((prev) => new Set(prev).add(project));
+  }, [project]);
+  useEffect(() => {
+    if (team) setOpenTeamItems((prev) => new Set(prev).add(team));
+  }, [team]);
+
+  function toggleProjectItem(name: string) {
+    setOpenProjectItems((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  }
+
+  function toggleTeamItem(name: string) {
+    setOpenTeamItems((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  }
 
   const progressPct = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
   const isHome = status === "all" && !project && !team;
@@ -90,18 +129,33 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         </div>
 
         {/* Main nav */}
-        <div className="px-3">
+        <div className="space-y-0.5 px-3">
           <button
-            onClick={resetFilters}
+            onClick={() => {
+              onViewChange("tasks");
+              resetFilters();
+            }}
             className={cx(
               "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-              isHome
+              view === "tasks" && isHome
                 ? "bg-[var(--color-accent-soft)] text-[var(--color-text-primary)]"
                 : "text-[var(--color-text-secondary)] hover:bg-[var(--color-hover)]"
             )}
           >
             <ListTodo className="h-4 w-4" />
             My Tasks
+          </button>
+          <button
+            onClick={() => onViewChange("calendar")}
+            className={cx(
+              "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+              view === "calendar"
+                ? "bg-[var(--color-accent-soft)] text-[var(--color-text-primary)]"
+                : "text-[var(--color-text-secondary)] hover:bg-[var(--color-hover)]"
+            )}
+          >
+            <Calendar className="h-4 w-4" />
+            Calendar
           </button>
         </div>
 
@@ -119,7 +173,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               return (
                 <button
                   key={opt.value}
-                  onClick={() => setStatus(opt.value)}
+                  onClick={() => {
+                    onViewChange("tasks");
+                    setStatus(opt.value);
+                  }}
                   className={cx(
                     "flex w-full items-center justify-between rounded-md px-3 py-1.5 text-sm transition-colors",
                     active
@@ -134,7 +191,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             })}
           </SidebarGroup>
 
-          {/* Group: Projects — built dynamically from real data, not hardcoded */}
+          {/* Group: Projects — each project is its own expandable node (like a
+              folder). Expanding it reveals a "Tasks" sub-item, which is what
+              actually applies the filter — this keeps "divide by project"
+              visually distinct from the flat "Sort" list below. */}
           <SidebarGroup
             label="Projects"
             expanded={projectsExpanded}
@@ -146,30 +206,24 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 No projects yet — add one when creating a task.
               </p>
             ) : (
-              filters.projects.map((opt) => {
-                const active = project === opt.name;
-                return (
-                  <button
-                    key={opt.name}
-                    onClick={() => setProjectFilter(opt.name)}
-                    className={cx(
-                      "flex w-full items-center justify-between rounded-md px-3 py-1.5 text-sm transition-colors",
-                      active
-                        ? "bg-[var(--color-hover)] text-[var(--color-text-primary)]"
-                        : "text-[var(--color-text-secondary)] hover:bg-[var(--color-hover)]"
-                    )}
-                  >
-                    <span className="truncate">{opt.name}</span>
-                    <span className="ml-2 shrink-0 text-xs tabular-nums text-[var(--color-text-tertiary)]">
-                      {opt.count}
-                    </span>
-                  </button>
-                );
-              })
+              filters.projects.map((opt) => (
+                <TreeFilterItem
+                  key={opt.name}
+                  option={opt}
+                  icon={<Box className="h-3.5 w-3.5" />}
+                  isOpen={openProjectItems.has(opt.name)}
+                  isActive={project === opt.name}
+                  onToggleOpen={() => toggleProjectItem(opt.name)}
+                  onSelectTasks={() => {
+                    onViewChange("tasks");
+                    setProjectFilter(opt.name);
+                  }}
+                />
+              ))
             )}
           </SidebarGroup>
 
-          {/* Group: Teams — also built dynamically from real data */}
+          {/* Group: Teams — same expandable-node pattern as Projects. */}
           <SidebarGroup
             label="Teams"
             expanded={teamsExpanded}
@@ -181,30 +235,26 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 No teams yet — add one when creating a task.
               </p>
             ) : (
-              filters.teams.map((opt) => {
-                const active = team === opt.name;
-                return (
-                  <button
-                    key={opt.name}
-                    onClick={() => setTeamFilter(opt.name)}
-                    className={cx(
-                      "flex w-full items-center justify-between rounded-md px-3 py-1.5 text-sm transition-colors",
-                      active
-                        ? "bg-[var(--color-hover)] text-[var(--color-text-primary)]"
-                        : "text-[var(--color-text-secondary)] hover:bg-[var(--color-hover)]"
-                    )}
-                  >
-                    <span className="truncate">{opt.name}</span>
-                    <span className="ml-2 shrink-0 text-xs tabular-nums text-[var(--color-text-tertiary)]">
-                      {opt.count}
-                    </span>
-                  </button>
-                );
-              })
+              filters.teams.map((opt) => (
+                <TreeFilterItem
+                  key={opt.name}
+                  option={opt}
+                  icon={<Users className="h-3.5 w-3.5" />}
+                  isOpen={openTeamItems.has(opt.name)}
+                  isActive={team === opt.name}
+                  onToggleOpen={() => toggleTeamItem(opt.name)}
+                  onSelectTasks={() => {
+                    onViewChange("tasks");
+                    setTeamFilter(opt.name);
+                  }}
+                />
+              ))
             )}
           </SidebarGroup>
 
-          {/* Group: Sort */}
+          {/* Group: Sort — deliberately a flat list (no per-item expand),
+              since sorting reorders one list, it doesn't divide tasks into
+              groups the way Projects/Teams do. */}
           <SidebarGroup
             label="Sort"
             expanded={sortExpanded}
@@ -216,7 +266,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               return (
                 <button
                   key={opt.label}
-                  onClick={() => setSort(opt.value, opt.order)}
+                  onClick={() => {
+                    onViewChange("tasks");
+                    setSort(opt.value, opt.order);
+                  }}
                   className={cx(
                     "flex w-full items-center rounded-md px-3 py-1.5 text-left text-sm transition-colors",
                     active
@@ -275,6 +328,63 @@ function SidebarGroup({
         {label}
       </button>
       {expanded && <div className="mt-1 space-y-0.5">{children}</div>}
+    </div>
+  );
+}
+
+/**
+ * A single expandable Project/Team node — the parent row only opens/closes
+ * the node (like a folder), the nested "Tasks" row is what actually filters
+ * the task list to that project/team. This mirrors the reference design's
+ * "Project > Tasks" nesting instead of a flat, sort-style list.
+ */
+function TreeFilterItem({
+  option,
+  icon,
+  isOpen,
+  isActive,
+  onToggleOpen,
+  onSelectTasks,
+}: {
+  option: FilterOption;
+  icon: React.ReactNode;
+  isOpen: boolean;
+  isActive: boolean;
+  onToggleOpen: () => void;
+  onSelectTasks: () => void;
+}) {
+  return (
+    <div>
+      <button
+        onClick={onToggleOpen}
+        className="flex w-full items-center justify-between rounded-md px-3 py-1.5 text-sm text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)]"
+      >
+        <span className="flex items-center gap-2 truncate">
+          {icon}
+          <span className="truncate">{option.name}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <span className="text-xs tabular-nums text-[var(--color-text-tertiary)]">{option.count}</span>
+          {isOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+        </span>
+      </button>
+
+      {isOpen && (
+        <div className="ml-4 border-l border-[var(--color-border)] pl-2">
+          <button
+            onClick={onSelectTasks}
+            className={cx(
+              "flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
+              isActive
+                ? "bg-[var(--color-accent-soft)] text-[var(--color-text-primary)]"
+                : "text-[var(--color-text-secondary)] hover:bg-[var(--color-hover)]"
+            )}
+          >
+            <ListTodo className="h-3.5 w-3.5" />
+            Tasks
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -53,6 +53,11 @@ interface TodosContextValue {
   toggleTodo: (id: string) => Promise<void>;
   removeTodo: (id: string) => Promise<boolean>;
   clearError: () => void;
+
+  // Bumped after every successful create/edit/toggle/delete — views that
+  // keep their own local fetch (like the Calendar) can watch this to know
+  // when to refresh, without coupling directly to the Tasks list state.
+  dataVersion: number;
 }
 
 const TodosContext = createContext<TodosContextValue | null>(null);
@@ -86,6 +91,8 @@ export function TodosProvider({ children }: { children: ReactNode }) {
   const [sortBy, setSortBy] = useState<SortField>("createdAt");
   const [order, setOrder] = useState<SortOrder>("desc");
   const [page, setPage] = useState(1);
+  const [dataVersion, setDataVersion] = useState(0);
+  const bumpDataVersion = useCallback(() => setDataVersion((v) => v + 1), []);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -190,6 +197,7 @@ export function TodosProvider({ children }: { children: ReactNode }) {
         await loadTodos();
         await refreshStats();
         await refreshFilters();
+        bumpDataVersion();
         return true;
       } catch (err) {
         setError(describeError(err, "Unable to create task."));
@@ -198,7 +206,7 @@ export function TodosProvider({ children }: { children: ReactNode }) {
         setMutating(false);
       }
     },
-    [loadTodos, refreshStats, refreshFilters]
+    [loadTodos, refreshStats, refreshFilters, bumpDataVersion]
   );
 
   const editTodo = useCallback(
@@ -209,6 +217,7 @@ export function TodosProvider({ children }: { children: ReactNode }) {
         await api.updateTodo(id, input);
         await loadTodos();
         await refreshFilters();
+        bumpDataVersion();
         return true;
       } catch (err) {
         setError(describeError(err, "Unable to update task."));
@@ -217,7 +226,7 @@ export function TodosProvider({ children }: { children: ReactNode }) {
         setMutating(false);
       }
     },
-    [loadTodos, refreshFilters]
+    [loadTodos, refreshFilters, bumpDataVersion]
   );
 
   // Optimistic update so the UI responds immediately on click;
@@ -228,12 +237,13 @@ export function TodosProvider({ children }: { children: ReactNode }) {
       try {
         await api.toggleTodo(id);
         await refreshStats();
+        bumpDataVersion();
       } catch (err) {
         setTodos((prev) => prev.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)));
         setError(describeError(err, "Unable to update status."));
       }
     },
-    [refreshStats]
+    [refreshStats, bumpDataVersion]
   );
 
   const removeTodo = useCallback(
@@ -245,6 +255,7 @@ export function TodosProvider({ children }: { children: ReactNode }) {
         await loadTodos();
         await refreshStats();
         await refreshFilters();
+        bumpDataVersion();
         return true;
       } catch (err) {
         setError(describeError(err, "Unable to delete task."));
@@ -253,7 +264,7 @@ export function TodosProvider({ children }: { children: ReactNode }) {
         setMutating(false);
       }
     },
-    [loadTodos, refreshStats, refreshFilters]
+    [loadTodos, refreshStats, refreshFilters, bumpDataVersion]
   );
 
   const clearError = useCallback(() => setError(null), []);
@@ -286,6 +297,7 @@ export function TodosProvider({ children }: { children: ReactNode }) {
       toggleTodo,
       removeTodo,
       clearError,
+      dataVersion,
     }),
     [
       todos,
@@ -313,6 +325,7 @@ export function TodosProvider({ children }: { children: ReactNode }) {
       toggleTodo,
       removeTodo,
       clearError,
+      dataVersion,
     ]
   );
 

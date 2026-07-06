@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Loader2, X } from "lucide-react";
 import type { Todo } from "../types/todo";
 import { useTodos } from "../context/TodosContext";
+import { ComboBoxInput } from "./ComboBoxInput";
+import { todayDateInputValue } from "../lib/utils";
 
 const TITLE_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 1000;
@@ -19,6 +21,8 @@ export function TaskModal({ open, todo, onClose }: TaskModalProps) {
   const [description, setDescription] = useState("");
   const [project, setProject] = useState("");
   const [team, setTeam] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [deadline, setDeadline] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
@@ -30,6 +34,11 @@ export function TaskModal({ open, todo, onClose }: TaskModalProps) {
       setDescription(todo?.description ?? "");
       setProject(todo?.project ?? "");
       setTeam(todo?.team ?? "");
+      // Default the start date to today for new tasks so the field isn't
+      // blank by default; the deadline is left empty to force an explicit
+      // choice, per the "required" requirement.
+      setStartDate(todo?.startDate ?? todayDateInputValue());
+      setDeadline(todo?.deadline ?? "");
       setLocalError(null);
       clearError();
       // Focus the title field as soon as the modal opens, for fast keyboard entry.
@@ -73,11 +82,29 @@ export function TaskModal({ open, todo, onClose }: TaskModalProps) {
       setLocalError(`Team must not exceed ${LABEL_MAX_LENGTH} characters.`);
       return;
     }
+    if (!startDate) {
+      setLocalError("Start date is required.");
+      return;
+    }
+    if (!deadline) {
+      setLocalError("Deadline is required.");
+      return;
+    }
+    if (deadline < startDate) {
+      setLocalError("Deadline cannot be earlier than the start date.");
+      return;
+    }
 
-    const success =
-      isEditing && todo
-        ? await editTodo(todo.id, { title: trimmedTitle, description, project: project.trim(), team: team.trim() })
-        : await addTodo({ title: trimmedTitle, description, project: project.trim(), team: team.trim() });
+    const payload = {
+      title: trimmedTitle,
+      description,
+      project: project.trim(),
+      team: team.trim(),
+      startDate,
+      deadline,
+    };
+
+    const success = isEditing && todo ? await editTodo(todo.id, payload) : await addTodo(payload);
 
     if (success) onClose();
   }
@@ -105,7 +132,7 @@ export function TaskModal({ open, todo, onClose }: TaskModalProps) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="px-5 py-4">
+        <form onSubmit={handleSubmit} className="max-h-[80vh] overflow-y-auto px-5 py-4">
           <label className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
             Title <span className="text-[var(--color-danger)]">*</span>
           </label>
@@ -115,6 +142,7 @@ export function TaskModal({ open, todo, onClose }: TaskModalProps) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={TITLE_MAX_LENGTH}
+            required
             placeholder="e.g. Finish the weekly report"
             className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] focus:border-[var(--color-accent)]"
           />
@@ -137,46 +165,60 @@ export function TaskModal({ open, todo, onClose }: TaskModalProps) {
           <div className="mt-3.5 grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
-                Project
+                Start date <span className="text-[var(--color-danger)]">*</span>
               </label>
               <input
-                type="text"
-                list="project-suggestions"
-                value={project}
-                onChange={(e) => setProject(e.target.value)}
-                maxLength={LABEL_MAX_LENGTH}
-                placeholder="e.g. Branding"
-                className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] focus:border-[var(--color-accent)]"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                required
+                className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] [color-scheme:dark]"
               />
-              <datalist id="project-suggestions">
-                {filters.projects.map((p) => (
-                  <option key={p.name} value={p.name} />
-                ))}
-              </datalist>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
+                Deadline <span className="text-[var(--color-danger)]">*</span>
+              </label>
+              <input
+                type="date"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+                min={startDate || undefined}
+                required
+                className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] [color-scheme:dark]"
+              />
+            </div>
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
+                Project
+              </label>
+              <ComboBoxInput
+                value={project}
+                onChange={setProject}
+                options={filters.projects}
+                maxLength={LABEL_MAX_LENGTH}
+                placeholder="Select or create..."
+              />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
                 Team
               </label>
-              <input
-                type="text"
-                list="team-suggestions"
+              <ComboBoxInput
                 value={team}
-                onChange={(e) => setTeam(e.target.value)}
+                onChange={setTeam}
+                options={filters.teams}
                 maxLength={LABEL_MAX_LENGTH}
-                placeholder="e.g. Dev"
-                className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] focus:border-[var(--color-accent)]"
+                placeholder="Select or create..."
               />
-              <datalist id="team-suggestions">
-                {filters.teams.map((t) => (
-                  <option key={t.name} value={t.name} />
-                ))}
-              </datalist>
             </div>
           </div>
 
           {displayError && (
-            <p className="mt-1 rounded-md bg-[var(--color-danger-soft)] px-3 py-2 text-xs text-[var(--color-danger)]">
+            <p className="mt-3 rounded-md bg-[var(--color-danger-soft)] px-3 py-2 text-xs text-[var(--color-danger)]">
               {displayError}
             </p>
           )}

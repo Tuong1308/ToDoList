@@ -3,3 +3,7 @@ npm-debug.log
 data/todos.json
 .env
 tests
+node_modules
+npm-debug.log
+.env
+tests

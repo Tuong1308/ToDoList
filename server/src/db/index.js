@@ -1,53 +1,24 @@
 /**
- * Simple JSON-file-based data storage layer.
+ * MongoDB connection setup (via Mongoose).
  *
- * Why a JSON file instead of a real DBMS (MySQL/Postgres/SQLite...):
- * - No extra service to install/run -> "npm install && npm run dev" just works.
- * - Fits the scope of this test project (no complex transactions, no heavy concurrent writes).
- *
- * All reads/writes are isolated in this module. To swap in SQLite/MySQL/MongoDB
- * for a production environment, just rewrite this module without touching the
- * controllers/routes above it.
+ * Kept isolated in this one module — same principle as before when this
+ * project used a JSON-file store: nothing outside this file needs to know
+ * *how* data is persisted. Swapping to a different MongoDB driver, adding
+ * connection pooling options, or pointing at Atlas instead of a local
+ * instance only means editing this file.
  */
-const fs = require("fs");
-const path = require("path");
+const mongoose = require("mongoose");
 
-const DATA_DIR = path.join(__dirname, "..", "..", "data");
-const DATA_FILE = path.join(DATA_DIR, "todos.json");
+const MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/tododb";
 
-// Make sure the data directory + file exist before reading/writing.
-function ensureDataFile() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(DATA_FILE)) {
-    fs.writeFileSync(DATA_FILE, JSON.stringify({ todos: [] }, null, 2), "utf-8");
-  }
+async function connectDB() {
+  mongoose.set("strictQuery", true);
+  await mongoose.connect(MONGODB_URI);
+  console.log(`✅ Connected to MongoDB at ${MONGODB_URI}`);
 }
 
-function readData() {
-  ensureDataFile();
-  try {
-    const raw = fs.readFileSync(DATA_FILE, "utf-8");
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.todos)) {
-      return { todos: [] };
-    }
-    return parsed;
-  } catch (err) {
-    // File is corrupted/not valid JSON -> don't crash the server,
-    // return empty data and log so we know something went wrong.
-    console.error("[db] Unable to read the data file, resetting to empty:", err.message);
-    return { todos: [] };
-  }
+async function disconnectDB() {
+  await mongoose.disconnect();
 }
 
-function writeData(data) {
-  ensureDataFile();
-  // Write to a temp file then rename, to reduce the risk of data loss from a partial write.
-  const tmpFile = `${DATA_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), "utf-8");
-  fs.renameSync(tmpFile, DATA_FILE);
-}
-
-module.exports = { readData, writeData, DATA_FILE };
+module.exports = { connectDB, disconnectDB, MONGODB_URI };

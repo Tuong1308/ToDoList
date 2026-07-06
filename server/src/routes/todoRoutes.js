@@ -6,6 +6,7 @@ const router = express.Router();
 
 router.get("/stats", controller.getStats);
 router.get("/filters", controller.getFilters);
+router.get("/calendar", controller.getCalendar);
 router.get("/", controller.getTodos);
 router.get("/:id", controller.getTodoById);
 router.post("/", validateCreate, controller.createTodo);

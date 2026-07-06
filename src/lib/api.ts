@@ -1,5 +1,6 @@
 import type {
   ApiErrorResponse,
+  CalendarSummary,
   CreateTodoInput,
   PaginationMeta,
   Todo,
@@ -62,6 +63,7 @@ function buildQueryString(query: Partial<TodoQuery>): string {
   if (query.status && query.status !== "all") params.set("status", query.status);
   if (query.project) params.set("project", query.project);
   if (query.team) params.set("team", query.team);
+  if (query.dueDate) params.set("dueDate", query.dueDate);
   if (query.sortBy) params.set("sortBy", query.sortBy);
   if (query.order) params.set("order", query.order);
   if (query.page) params.set("page", String(query.page));
@@ -84,6 +86,13 @@ export async function fetchStats(): Promise<TodoStats> {
 
 export async function fetchFilters(): Promise<TodoFilters> {
   const res = await request<{ success: true; data: TodoFilters }>("/api/todos/filters");
+  return res.data;
+}
+
+export async function fetchCalendar(month: string): Promise<CalendarSummary> {
+  const res = await request<{ success: true; data: CalendarSummary }>(
+    `/api/todos/calendar?month=${encodeURIComponent(month)}`
+  );
   return res.data;
 }
 

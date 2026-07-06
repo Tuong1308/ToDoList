@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Loader2, Pencil, Trash2 } from "lucide-react";
 import type { Todo } from "../types/todo";
 import { useTodos } from "../context/TodosContext";
-import { cx, formatRelativeTime, truncate } from "../lib/utils";
+import { cx, formatDueLabel, isOverdue, truncate } from "../lib/utils";
 
 interface TaskRowProps {
   todo: Todo;
@@ -13,6 +13,8 @@ interface TaskRowProps {
 export function TaskRow({ todo, onEdit, onDeleteRequest }: TaskRowProps) {
   const { toggleTodo } = useTodos();
   const [toggling, setToggling] = useState(false);
+
+  const overdue = !todo.completed && isOverdue(todo.deadline);
 
   async function handleToggle() {
     setToggling(true);
@@ -56,8 +58,21 @@ export function TaskRow({ todo, onEdit, onDeleteRequest }: TaskRowProps) {
             {truncate(todo.description, 120)}
           </p>
         )}
-        {(todo.project || todo.team) && (
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {(todo.deadline || todo.project || todo.team) && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {todo.deadline && (
+              <span
+                className={cx(
+                  "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                  overdue
+                    ? "bg-[var(--color-danger-soft)] text-[var(--color-danger)]"
+                    : "bg-[var(--color-elevated)] text-[var(--color-text-secondary)]"
+                )}
+                title={`Start ${todo.startDate} → Due ${todo.deadline}`}
+              >
+                {formatDueLabel(todo.deadline)}
+              </span>
+            )}
             {todo.project && (
               <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] font-medium text-indigo-300">
                 {todo.project}
@@ -73,9 +88,6 @@ export function TaskRow({ todo, onEdit, onDeleteRequest }: TaskRowProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        <span className="mr-1 hidden text-xs text-[var(--color-text-tertiary)] sm:inline">
-          {formatRelativeTime(todo.updatedAt)}
-        </span>
         <button
           onClick={() => onEdit(todo)}
           aria-label="Edit task"
