@@ -10,8 +10,8 @@ phong cách dark theme hiện đại (lấy cảm hứng từ Linear/Notion).
 |-------------|-----------|
 | Frontend    | React 19 + TypeScript + Vite + Tailwind CSS v4 + lucide-react |
 | Backend     | Node.js + Express 5 |
-| Lưu trữ     | File JSON (`server/data/todos.json`) — xem lý do ở mục [Quyết định kỹ thuật](#quyết-định-kỹ-thuật--vì-sao) |
-| Test        | Jest + Supertest (backend) |
+| Lưu trữ     | MongoDB (Mongoose) — xem lý do ở mục [Quyết định kỹ thuật](#quyết-định-kỹ-thuật--vì-sao) |
+| Test        | Jest + Supertest (backend, dùng `mongodb-memory-server`) |
 | Container   | Docker + docker-compose |
 
 ## Cấu trúc thư mục
@@ -33,11 +33,10 @@ my-app/
 │   │   ├── controllers/        # Xử lý request/response
 │   │   ├── models/              # Business logic + truy xuất dữ liệu
 │   │   ├── middleware/          # Validate input, xử lý lỗi tập trung
-│   │   ├── db/                  # Lớp đọc/ghi file JSON
+│   │   ├── db/                  # Kết nối MongoDB (Mongoose)
 │   │   ├── app.js
 │   │   └── server.js
-│   ├── tests/                  # Unit test (Jest + Supertest)
-│   └── data/                    # File dữ liệu (tự tạo khi chạy, không commit)
+│   └── tests/                  # Unit test (Jest + Supertest)
 ├── docker-compose.yml
 ├── Dockerfile                  # Frontend (build bằng Vite, serve bằng nginx)
 └── nginx.conf
@@ -55,6 +54,9 @@ Cần mở **2 terminal** — một cho backend, một cho frontend.
 
 ### 1. Chạy backend
 
+Cần một instance MongoDB (local hoặc Atlas). Tạo file `server/.env` từ `server/.env.example`
+và điền `MONGODB_URI` của bạn (file `.env` đã được `.gitignore`, không commit).
+
 ```bash
 cd server
 npm install
@@ -63,6 +65,10 @@ npm run dev        # chạy bằng nodemon, tự reload khi sửa code
 ```
 
 Backend chạy tại `http://localhost:5000`. Kiểm tra nhanh: `curl http://localhost:5000/health`.
+
+> ⚠️ Không commit file `.env` hay bất kỳ connection string/mật khẩu thật nào vào Git. Nếu một
+> credential từng bị lộ (kể cả chỉ nằm trên máy đã chia sẻ), hãy đổi mật khẩu trên
+> MongoDB Atlas ngay.
 
 ### 2. Chạy frontend
 
@@ -88,8 +94,9 @@ docker compose up --build
 - Frontend: `http://localhost:8080`
 - Backend: `http://localhost:5000`
 
-Dữ liệu (`todos.json`) được lưu trong Docker volume `todo-data`, không bị mất khi
-container restart. Dừng bằng `docker compose down` (thêm `-v` nếu muốn xoá luôn dữ liệu).
+`docker-compose.yml` khởi chạy thêm container MongoDB (`mongo:7`), dữ liệu được lưu trong
+Docker volume `mongo-data`, không bị mất khi container restart. Dừng bằng
+`docker compose down` (thêm `-v` nếu muốn xoá luôn dữ liệu).
 
 ## Chạy unit test (backend)
 
@@ -139,13 +146,10 @@ Base URL: `/api/todos`
 
 ## Quyết định kỹ thuật & vì sao
 
-- **Lưu trữ bằng file JSON thay vì SQLite/MySQL**: ban đầu định dùng `better-sqlite3`, nhưng
-  việc build native module không ổn định trên một số môi trường không có sẵn toolchain
-  (Python/`node-gyp`). Vì quy mô bài test không cần transaction phức tạp hay nhiều
-  concurrent writes, một lớp lưu trữ file JSON (`server/src/db/index.js`) đơn giản, không có
-  dependency native, chạy được ngay ở mọi máy chỉ với `npm install`. Toàn bộ phần đọc/ghi
-  được cô lập trong 1 module — muốn đổi sang PostgreSQL/MongoDB cho production chỉ cần viết
-  lại module này, không ảnh hưởng route/controller phía trên.
+- **Lưu trữ bằng MongoDB (Mongoose)**: kết nối được cô lập trong 1 module
+  (`server/src/db/index.js`), phần còn lại của app không cần biết chi tiết driver/kết nối.
+  Model (`server/src/models/todoModel.js`) là lớp duy nhất thao tác trực tiếp với
+  Mongoose/schema — route/controller phía trên chỉ gọi qua các hàm của model này.
 - **Kiến trúc backend theo lớp** (`routes → controller → model`) và middleware validate +
   xử lý lỗi tập trung, giúp dễ đọc, dễ test, dễ mở rộng.
 - **Optimistic update** khi tick hoàn thành: UI phản hồi ngay lập tức, nếu API lỗi sẽ tự
@@ -158,8 +162,6 @@ Base URL: `/api/todos`
 
 ## Định hướng phát triển thêm
 
-- Thay lớp lưu trữ file JSON bằng PostgreSQL/MongoDB khi cần chạy production thật với nhiều
-  người dùng đồng thời.
 - Thêm xác thực người dùng (mỗi người chỉ thấy công việc của mình).
 - Deploy: frontend lên Vercel/Netlify, backend lên Render/Railway (nhớ set
   `VITE_API_BASE_URL` ở frontend nếu 2 domain khác nhau — xem `.env.example`).
