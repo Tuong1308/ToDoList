@@ -14,7 +14,7 @@ const MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/tododb
 async function connectDB() {
   mongoose.set("strictQuery", true);
   await mongoose.connect(MONGODB_URI);
-  console.log(`✅ Connected to MongoDB at ${MONGODB_URI}`);
+  console.log(`Connected to MongoDB at ${MONGODB_URI}`);
 }
 
 async function disconnectDB() {

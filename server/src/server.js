@@ -9,10 +9,10 @@ async function start() {
     await connectDB();
     const app = createApp();
     app.listen(PORT, () => {
-      console.log(`✅ Todo API is running at http://localhost:${PORT}`);
+      console.log(`Todo API is running at http://localhost:${PORT}`);
     });
   } catch (err) {
-    console.error("❌ Failed to start the server:", err.message);
+    console.error("Failed to start the server:", err.message);
     process.exit(1);
   }
 }

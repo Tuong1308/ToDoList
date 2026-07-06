@@ -66,7 +66,7 @@ npm run dev        # chạy bằng nodemon, tự reload khi sửa code
 
 Backend chạy tại `http://localhost:5000`. Kiểm tra nhanh: `curl http://localhost:5000/health`.
 
-> ⚠️ Không commit file `.env` hay bất kỳ connection string/mật khẩu thật nào vào Git. Nếu một
+> Không commit file `.env` hay bất kỳ connection string/mật khẩu thật nào vào Git. Nếu một
 > credential từng bị lộ (kể cả chỉ nằm trên máy đã chia sẻ), hãy đổi mật khẩu trên
 > MongoDB Atlas ngay.
 
